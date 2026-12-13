@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>稜鏡色散與光譜實驗室 — Sellmeier 折射率、最小偏向角與吸收光譜</title>
+<meta name="description" content="互動稜鏡實驗:BK7/SF10 Sellmeier 色散、Snell 定律光線追蹤、最小偏向角、發射與吸收光譜(夫朗和費線)。">
+<style>
+:root{--bg:#0d0f1a;--card:#171a2e;--card2:#12142a;--ink:#eceefc;--mut:#a6aad0;--acc:#8b7ff0;--acc2:#ffb454;--bad:#ff6b6b;--ok:#5fd68a;--line:#2b2f52}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;line-height:1.55}
+header{padding:20px 16px 6px;max-width:980px;margin:auto}
+h1{font-size:1.55rem;margin:0 0 4px}
+.sub{color:var(--mut);margin:0 0 8px}
+main{max-width:980px;margin:auto;padding:8px 12px 24px;display:grid;gap:16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+h2{font-size:1.12rem;margin:0 0 6px}
+h2 .no{color:var(--acc)}
+.note{color:var(--mut);font-size:.88rem;margin:4px 0 10px}
+canvas{width:100%;height:auto;display:block;background:#080a16;border:1px solid var(--line);border-radius:10px}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px 16px;margin:12px 0}
+label{font-size:.9rem;color:var(--mut);display:block}
+label b{color:var(--ink);float:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);margin:4px 0 0}
+select{width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--ink);font-size:1rem}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+button{background:#23264a;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px 14px;font-size:.95rem;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.primary{background:var(--acc);color:#14102e;font-weight:700;border-color:var(--acc)}
+.readout{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px}
+.ro{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.ro .k{font-size:.78rem;color:var(--mut)}
+.ro .v{font-size:1.12rem;font-weight:700;font-variant-numeric:tabular-nums}
+.ro .u{font-size:.8rem;color:var(--mut);font-weight:400}
+table{width:100%;border-collapse:collapse;font-size:.92rem;margin-top:8px}
+th,td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:right;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+.formula{background:var(--card2);border-left:3px solid var(--acc);padding:8px 12px;border-radius:0 8px 8px 0;font-size:.92rem;margin:10px 0;overflow-x:auto;white-space:nowrap}
+footer{max-width:980px;margin:auto;padding:0 16px 34px;color:var(--mut);font-size:.85rem}
+.warn{color:var(--acc2)}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px}
+@media(max-width:560px){h1{font-size:1.3rem}.ro .v{font-size:1rem}}
+</style>
+</head>
+<body>
+<header>
+<h1>🔺 稜鏡色散與光譜實驗室</h1>
+<p class="sub">白光進稜鏡、彩虹出稜鏡:用真實玻璃的 Sellmeier 色散公式逐波長追蹤光線,再換上鈉燈、氫燈與吸收濾鏡,看發射線與暗線。</p>
+</header>
+<main>
+
+<section id="sec-prism">
+<h2><span class="no">實驗一</span> 稜鏡分光</h2>
+<p class="note">每一條彩色光線都依 Snell 定律與該波長的折射率 n(λ) 實際追蹤(向量折射),投射到右側屏幕。入射角太小會在第二面全反射——試著把入射角拉到最小。</p>
+<canvas id="prismCanvas" width="760" height="440" aria-label="稜鏡分光"></canvas>
+<div class="controls">
+<label>稜鏡材質<select id="glassSel"></select></label>
+<label>光源<select id="sourceSel"></select></label>
+<label>吸收介質 / 濾鏡<select id="filterSel"></select></label>
+<label>頂角 A <b id="apexVal"></b><input type="range" id="apexRange" min="30" max="75" step="1" value="60"></label>
+<label>入射角 i₁ <b id="incVal"></b><input type="range" id="incRange" min="25" max="85" step="0.5" value="50"></label>
+<label>探測波長 λ <b id="probeVal"></b><input type="range" id="probeRange" min="380" max="780" step="1" value="588"></label>
+<label>自訂 Cauchy A 係數 <b id="cauchyAVal"></b><input type="range" id="cauchyARange" min="1.30" max="1.90" step="0.005" value="1.50"></label>
+<label>自訂 Cauchy B (µm²) <b id="cauchyBVal"></b><input type="range" id="cauchyBRange" min="0" max="0.030" step="0.001" value="0.005"></label>
+</div>
+<div class="btnrow">
+<button class="primary" id="btnMinDev">調整到最小偏向角(588 nm)</button>
+<button id="btnWhite">白光 + 無濾鏡</button>
+<button id="btnSodium">鈉燈雙線</button>
+<button id="btnFraunhofer">太陽光 + 夫朗和費暗線</button>
+</div>
+<div class="formula">Sellmeier:n²(λ) = 1 + Σ Bᵢλ²/(λ² − Cᵢ)(λ 單位 µm)　|　偏向角 δ = i₁ + i₂ − A　|　最小偏向角 δ<sub>min</sub> = 2·asin(n·sin(A/2)) − A</div>
+<div class="readout" id="prismReadout"></div>
+<p class="note" id="prismStatus"></p>
+<table id="lineTable" aria-label="特徵波長折射率與偏向角"></table>
+</section>
+
+<section id="sec-spec">
+<h2><span class="no">實驗二</span> 分光儀視圖(強度 vs 波長)</h2>
+<p class="note">下方為通過吸收介質後的相對光譜強度 I(λ)=I<sub>光源</sub>(λ)·T(λ)。發射線寬度經放大以便觀看(真實譜線寬度遠小於 1 nm);鈉雙線間距僅 0.6 nm,需高解析分光儀才能分開。</p>
+<canvas id="specCanvas" width="760" height="300" aria-label="光譜強度圖"></canvas>
+<div class="readout" id="specReadout"></div>
+<p class="note" id="specStatus"></p>
+</section>
+
+<section>
+<h2>模型說明與簡化</h2>
+<p class="note">
+• 玻璃折射率採 Schott 型錄 Sellmeier 係數:BK7 冕牌玻璃(n<sub>d</sub>=1.5168、阿貝數 ≈64)、SF10 高色散燧石玻璃(n<sub>d</sub>=1.7283、阿貝數 ≈28.5);自訂材質用 Cauchy 近似 n=A+B/λ²。<br>
+• 二維幾何光學:忽略 Fresnel 反射損耗、玻璃吸收、繞射與光束寬度;屏幕位置為示意,角度為真實計算值。<br>
+• 光源模型:白光以 5800 K 黑體輻射近似(太陽光);鈉雙線 589.0/589.6 nm、氫巴耳末系 656.3/486.1/434.0/410.2 nm、氦與氖為主要可見譜線;白光 LED 為藍光晶片(450 nm)+ 黃色螢光粉寬峰的雙高斯模型。<br>
+• 吸收模型:彩色濾鏡以平滑透射曲線近似;鈉蒸氣在 D 線處強吸收(可重現夫朗和費 D 暗線的原理);夫朗和費模式在 Ca H/K、Hβ、Mg b、Na D、Hα 等位置置入暗線,深度與寬度為示意值。<br>
+• 顏色為波長→sRGB 的近似映射,螢幕無法重現單色光的真實飽和度。
+</p>
+</section>
+</main>
+<footer>
+<p><strong>免責聲明:</strong>本頁為教育用途的光學模擬,光源與吸收曲線經簡化與近似,不構成光學設計或量測依據。Sellmeier 係數引自 Schott 玻璃型錄公開資料。</p>
+</footer>
+
+<script>
+"use strict";
+/* ================= 光學核心 ================= */
+var GLASSES=[
+ {id:"bk7",name:"BK7 冕牌玻璃",type:"sellmeier",
+  B:[1.03961212,0.231792344,1.01046945],C:[0.00600069867,0.0200179144,103.560653]},
+ {id:"sf10",name:"SF10 燧石玻璃(高色散)",type:"sellmeier",
+  B:[1.61625977,0.259229334,1.07762317],C:[0.0127534559,0.0581983954,116.607680]},
+ {id:"custom",name:"自訂 Cauchy 材質…",type:"cauchy"}
+];
+var state={glass:"bk7",source:"white",filter:"none",
+  apexDeg:60,incidenceDeg:50,probeNm:588,cauchyA:1.50,cauchyB:0.005};
+
+function glassById(id){return GLASSES.filter(function(g){return g.id===id;})[0];}
+/* 折射率 n(lambda),lambda 單位 nm */
+function refractiveIndex(glassId,nm,cauchy){
+  var g=glassById(glassId),lam=nm/1000; /* µm */
+  if(g.type==="cauchy"){
+    var A=cauchy?cauchy.A:state.cauchyA, B=cauchy?cauchy.B:state.cauchyB;
+    return A+B/(lam*lam);
+  }
+  var l2=lam*lam,n2=1;
+  for(var i=0;i<3;i++)n2+=g.B[i]*l2/(l2-g.C[i]);
+  return Math.sqrt(n2);
+}
+var DEG=Math.PI/180;
+function clamp(x,a,b){return Math.max(a,Math.min(b,x));}
+/* 稜鏡偏向:給 n、頂角 A、入射角 i1(度),回傳各角(度)與是否全反射 */
+function prismDeviation(n,apexDeg,incDeg){
+  var A=apexDeg*DEG,i1=incDeg*DEG;
+  var r1=Math.asin(clamp(Math.sin(i1)/n,-1,1));
+  var r2=A-r1;
+  var sinI2=n*Math.sin(r2);
+  if(Math.abs(sinI2)>1){
+    return {tir:true,r1:r1/DEG,r2:r2/DEG,i2:null,delta:null,
+            criticalDeg:Math.asin(1/n)/DEG};
+  }
+  var i2=Math.asin(sinI2);
+  return {tir:false,r1:r1/DEG,r2:r2/DEG,i2:i2/DEG,
+          delta:(i1+i2-A)/DEG,criticalDeg:Math.asin(1/n)/DEG};
+}
+function minDeviation(n,apexDeg){
+  var s=n*Math.sin(apexDeg*DEG/2);
+  if(s>1)return null; /* 光線無法以對稱路徑通過 */
+  return 2*Math.asin(s)/DEG-apexDeg;
+}
+function incidenceForMinDev(n,apexDeg){
+  var d=minDeviation(n,apexDeg);
+  return d===null?null:(apexDeg+d)/2;
+}
+/* 角色散 d(delta)/d(lambda),單位 度/nm(數值微分) */
+function angularDispersion(glassId,nm,apexDeg,incDeg){
+  var h=1;
+  var d1=prismDeviation(refractiveIndex(glassId,nm-h),apexDeg,incDeg);
+  var d2=prismDeviation(refractiveIndex(glassId,nm+h),apexDeg,incDeg);
+  if(d1.tir||d2.tir)return null;
+  return (d2.delta-d1.delta)/(2*h);
+}
+/* 阿貝數 V=(n_d-1)/(n_F-n_C),F=486.1,d=587.6,C=656.3 nm */
+function abbeNumber(glassId){
+  var nd=refractiveIndex(glassId,587.6);
+  var nF=refractiveIndex(glassId,486.1);
+  var nC=refractiveIndex(glassId,656.3);
+  return (nd-1)/(nF-nC);
+}
+/* 向量折射:d 入射單位向量,N 指向入射介質的法線,eta=n1/n2;全反射回傳 null */
+function refractVec(d,N,eta){
+  var cosI=-(d.x*N.x+d.y*N.y);
+  var k=1-eta*eta*(1-cosI*cosI);
+  if(k<0)return null;
+  var f=eta*cosI-Math.sqrt(k);
+  return {x:eta*d.x+f*N.x,y:eta*d.y+f*N.y};
+}
+function reflectVec(d,N){
+  var dot=d.x*N.x+d.y*N.y;
+  return {x:d.x-2*dot*N.x,y:d.y-2*dot*N.y};
+}
+
+/* ===== 光源模型 ===== */
+function gauss(x,mu,sig){var t=(x-mu)/sig;return Math.exp(-0.5*t*t);}
+function blackbodyRel(nm,T){ /* 相對光譜輻射,峰值約正規化 */
+  var lam=nm*1e-9,h=6.626e-34,c=2.998e8,k=1.381e-23;
+  var x=h*c/(lam*k*T);
+  return Math.pow(lam,-5)/(Math.exp(x)-1);
+}
+var BB_PEAK=blackbodyRel(500,5800);
+var SOURCES=[
+ {id:"white",name:"白光 / 太陽光(5800K 黑體近似)",kind:"continuous"},
+ {id:"sodium",name:"鈉燈(589.0 / 589.6 nm 雙線)",kind:"lines",
+  lines:[[589.0,1.0],[589.6,0.5]]},
+ {id:"hydrogen",name:"氫燈(巴耳末系)",kind:"lines",
+  lines:[[656.3,1.0],[486.1,0.55],[434.0,0.35],[410.2,0.25],[397.0,0.15]]},
+ {id:"helium",name:"氦燈",kind:"lines",
+  lines:[[706.5,0.35],[667.8,0.45],[587.6,1.0],[501.6,0.5],[492.2,0.35],[471.3,0.3],[447.1,0.55],[402.6,0.25]]},
+ {id:"neon",name:"氖燈(橘紅譜線群)",kind:"lines",
+  lines:[[540.1,0.25],[585.2,0.8],[588.2,0.5],[594.5,0.45],[603.0,0.4],[607.4,0.45],
+         [616.4,0.5],[621.7,0.45],[626.7,0.5],[633.4,0.55],[638.3,0.6],[640.2,1.0],
+         [650.7,0.7],[659.9,0.55],[671.7,0.4],[692.9,0.35],[703.2,0.5]]},
+ {id:"led",name:"白光 LED(藍晶片+螢光粉)",kind:"continuous"}
+];
+function sourceById(id){return SOURCES.filter(function(s){return s.id===id;})[0];}
+var LINE_SIGMA=0.7; /* 繪圖用譜線寬度(nm),經放大 */
+function sourceIntensity(sourceId,nm){
+  var s=sourceById(sourceId);
+  if(s.kind==="lines"){
+    var v=0;
+    s.lines.forEach(function(L){v+=L[1]*gauss(nm,L[0],LINE_SIGMA);});
+    return v;
+  }
+  if(sourceId==="led"){
+    return gauss(nm,450,11)+0.55*gauss(nm,572,52)+0.10*gauss(nm,640,60);
+  }
+  return blackbodyRel(nm,5800)/BB_PEAK; /* white */
+}
+/* ===== 吸收 / 濾鏡 ===== */
+var FRAUNHOFER=[ /* [nm, 深度, 寬度nm, 名稱] */
+ [393.4,0.85,1.6,"Ca K"],[396.8,0.82,1.6,"Ca H"],[410.2,0.55,1.1,"Hδ"],
+ [434.0,0.6,1.2,"Hγ"],[486.1,0.7,1.3,"Hβ"],[517.3,0.55,1.4,"Mg b"],
+ [589.3,0.8,1.0,"Na D"],[656.3,0.75,1.3,"Hα"]
+];
+var FILTERS=[
+ {id:"none",name:"無(直接觀測)"},
+ {id:"red",name:"紅色濾鏡(長通 >600 nm)"},
+ {id:"blue",name:"藍色濾鏡(短通 <500 nm)"},
+ {id:"green",name:"綠色濾鏡(帶通 ~530 nm)"},
+ {id:"nd",name:"中性密度 ND(透射 10%)"},
+ {id:"sodiumVapor",name:"鈉蒸氣吸收(D 線暗線)"},
+ {id:"fraunhofer",name:"太陽大氣吸收(夫朗和費線)"}
+];
+function transmission(filterId,nm){
+  switch(filterId){
+    case "none":return 1;
+    case "nd":return 0.1;
+    case "red":return 1/(1+Math.exp(-(nm-600)/8));
+    case "blue":return 1/(1+Math.exp((nm-500)/8));
+    case "green":return gauss(nm,530,45);
+    case "sodiumVapor":{
+      var t=1-0.98*gauss(nm,589.0,0.8)-0.95*gauss(nm,589.6,0.8);
+      return clamp(t,0.01,1);
+    }
+    case "fraunhofer":{
+      var f=1;
+      FRAUNHOFER.forEach(function(L){f*=1-L[1]*gauss(nm,L[0],L[2]);});
+      return clamp(f,0.01,1);
+    }
+  }
+  return 1;
+}
+function spectrumIntensity(sourceId,filterId,nm){
+  return sourceIntensity(sourceId,nm)*transmission(filterId,nm);
+}
+/* 波長 -> 近似 sRGB(Bruton 近似) */
+function wavelengthToRGB(nm){
+  var r=0,g=0,b=0;
+  if(nm>=380&&nm<440){r=(440-nm)/60;b=1;}
+  else if(nm<490){g=(nm-440)/50;b=1;}
+  else if(nm<510){g=1;b=(510-nm)/20;}
+  else if(nm<580){r=(nm-510)/70;g=1;}
+  else if(nm<645){r=1;g=(645-nm)/65;}
+  else if(nm<=780){r=1;}
+  var f=1;
+  if(nm<420)f=0.35+0.65*(nm-380)/40;
+  else if(nm>700)f=0.35+0.65*(780-nm)/80;
+  var gamma=0.8;
+  return [Math.round(255*Math.pow(clamp(r*f,0,1),gamma)),
+          Math.round(255*Math.pow(clamp(g*f,0,1),gamma)),
+          Math.round(255*Math.pow(clamp(b*f,0,1),gamma))];
+}
+function rgbCss(nm,alpha){
+  var c=wavelengthToRGB(nm);
+  return "rgba("+c[0]+","+c[1]+","+c[2]+","+(alpha===undefined?1:alpha)+")";
+}
+
+/* ================= UI ================= */
+function $(id){return document.getElementById(id);}
+function fmt(x,d){return Number(x).toLocaleString("zh-Hant",{minimumFractionDigits:d||0,maximumFractionDigits:d||0});}
+function fillSelect(sel,items){
+  items.forEach(function(it){var o=document.createElement("option");o.value=it.id;o.textContent=it.name;sel.appendChild(o);});
+}
+fillSelect($("glassSel"),GLASSES);
+fillSelect($("sourceSel"),SOURCES);
+fillSelect($("filterSel"),FILTERS);
+$("glassSel").value=state.glass;$("sourceSel").value=state.source;$("filterSel").value=state.filter;
+
+function syncFromControls(){
+  state.glass=$("glassSel").value;
+  state.source=$("sourceSel").value;
+  state.filter=$("filterSel").value;
+  state.apexDeg=parseFloat($("apexRange").value);
+  state.incidenceDeg=parseFloat($("incRange").value);
+  state.probeNm=parseFloat($("probeRange").value);
+  state.cauchyA=parseFloat($("cauchyARange").value);
+  state.cauchyB=parseFloat($("cauchyBRange").value);
+  $("apexVal").textContent=state.apexDeg.toFixed(0)+"°";
+  $("incVal").textContent=state.incidenceDeg.toFixed(1)+"°";
+  $("probeVal").textContent=state.probeNm.toFixed(0)+" nm";
+  $("cauchyAVal").textContent=state.cauchyA.toFixed(3)+(state.glass==="custom"?"":"(自訂時生效)");
+  $("cauchyBVal").textContent=state.cauchyB.toFixed(3);
+  $("cauchyARange").disabled=state.glass!=="custom";
+  $("cauchyBRange").disabled=state.glass!=="custom";
+}
+function ro(k,v,u){return '<div class="ro"><div class="k">'+k+'</div><div class="v">'+v+(u?' <span class="u">'+u+'</span>':'')+'</div></div>';}
+
+function updateReadouts(){
+  var nm=state.probeNm,A=state.apexDeg,i1=state.incidenceDeg;
+  var n=refractiveIndex(state.glass,nm);
+  var dev=prismDeviation(n,A,i1);
+  var dmin=minDeviation(n,A);
+  var disp=angularDispersion(state.glass,nm,A,i1);
+  var nBlue=refractiveIndex(state.glass,400),nRed=refractiveIndex(state.glass,700);
+  var devBlue=prismDeviation(nBlue,A,i1),devRed=prismDeviation(nRed,A,i1);
+  var spread=(devBlue.tir||devRed.tir)?null:devBlue.delta-devRed.delta;
+  $("prismReadout").innerHTML=
+    ro("探測波長",'<span class="sw" style="background:'+rgbCss(nm)+'"></span>'+fmt(nm),"nm")+
+    ro("折射率 n(λ)",n.toFixed(4))+
+    ro("出射角 i₂",dev.tir?"全反射":fmt(dev.i2,2),"°")+
+    ro("偏向角 δ",dev.tir?"—":fmt(dev.delta,2),"°")+
+    ro("最小偏向角 δ<sub>min</sub>",dmin===null?"無法通過":fmt(dmin,2),"°")+
+    ro("角色散 dδ/dλ",disp===null?"—":fmt(disp*1000,2),"×10⁻³ °/nm")+
+    ro("400–700 nm 角分散",spread===null?"部分全反射":fmt(spread,2),"°")+
+    ro("阿貝數 V<sub>d</sub>",fmt(abbeNumber(state.glass),1))+
+    ro("臨界角(玻璃→空氣)",fmt(dev.criticalDeg,1),"°");
+  $("prismStatus").innerHTML = dev.tir ?
+    '<span class="warn">⚠️ 探測波長在第二面發生全反射(r₂='+dev.r2.toFixed(1)+'° &gt; 臨界角 '+dev.criticalDeg.toFixed(1)+'°),光線不出稜鏡。增大入射角 i₁ 或減小頂角。</span>' :
+    "藍光折射率較大、偏向角較大,故光譜中紫藍端偏折最甚、紅端最少。δ 隨 i₁ 變化呈 U 形,最低點即最小偏向角(此時 i₁=i₂、光線在稜鏡內對稱)。";
+  /* 特徵波長表 */
+  var rows=[[404.7,"Hg 紫"],[486.1,"F 線(氫 Hβ)"],[546.1,"Hg 綠"],[587.6,"d 線(氦)"],[589.3,"Na D"],[656.3,"C 線(氫 Hα)"]];
+  var html="<tr><th>特徵波長</th><th>λ (nm)</th><th>n</th><th>δ (°)</th></tr>";
+  rows.forEach(function(r){
+    var nn=refractiveIndex(state.glass,r[0]);
+    var dd=prismDeviation(nn,A,i1);
+    html+="<tr><td>"+'<span class="sw" style="background:'+rgbCss(r[0])+'"></span>'+r[1]+"</td><td>"+r[0].toFixed(1)+
+      "</td><td>"+nn.toFixed(4)+"</td><td>"+(dd.tir?"全反射":dd.delta.toFixed(2))+"</td></tr>";
+  });
+  $("lineTable").innerHTML=html;
+  /* 光譜讀數 */
+  var peakNm=380,peakV=-1,total=0;
+  for(var l=380;l<=780;l+=1){
+    var v=spectrumIntensity(state.source,state.filter,l);
+    total+=v;if(v>peakV){peakV=v;peakNm=l;}
+  }
+  $("specReadout").innerHTML=
+    ro("光譜峰值波長",fmt(peakNm),"nm")+
+    ro("探測 λ 處相對強度",fmt(spectrumIntensity(state.source,state.filter,nm),3))+
+    ro("探測 λ 透射率 T",fmt(transmission(state.filter,nm)*100,1),"%")+
+    ro("總強度(相對積分)",fmt(total,0));
+  var src=sourceById(state.source);
+  $("specStatus").textContent =
+    state.filter==="sodiumVapor"&&state.source==="white" ?
+      "白光通過鈉蒸氣後,589 nm 處被挖出暗線——這正是太陽光譜中夫朗和費 D 線的成因(太陽大氣中的鈉吸收)。":
+    state.filter==="fraunhofer" ?
+      "暗線位置對應太陽大氣中 Ca、H、Mg、Na 等元素的吸收;夫朗和費線是天體光譜化學分析的起點。":
+    src.kind==="lines" ?
+      "線光譜:氣體放電只發射特定波長,稜鏡下呈離散亮線(與連續光譜對照)。":
+      "連續光譜:稜鏡下呈連續彩虹帶;加吸收介質後特定波段被削弱。";
+}
+
+/* ===== 繪圖:稜鏡光線追蹤 ===== */
+function ctxOf(id){var c=$(id);try{return c&&c.getContext?c.getContext("2d"):null;}catch(e){return null;}}
+function segIntersect(p,d,a,b){ /* 射線 p+t d 與線段 a-b,回傳 t 或 null */
+  var ex=b.x-a.x,ey=b.y-a.y;
+  var den=d.x*ey-d.y*ex;
+  if(Math.abs(den)<1e-12)return null;
+  var t=((a.x-p.x)*ey-(a.y-p.y)*ex)/den;
+  var u=((a.x-p.x)*d.y-(a.y-p.y)*d.x)/den;
+  if(t>1e-6&&u>=-0.001&&u<=1.001)return t;
+  return null;
+}
+function traceRay(nm,geom){
+  /* 回傳 {entry, exit, dirOut, tir, hitBase, internalEnd} */
+  var n=refractiveIndex(state.glass,nm);
+  var dIn=geom.dIn;
+  var dInt=refractVec(dIn,geom.n1,1/n);
+  if(!dInt)return null;
+  var tRight=segIntersect(geom.entry,dInt,geom.apex,geom.br);
+  var tBase=segIntersect(geom.entry,dInt,geom.bl,geom.br);
+  if(tRight!==null&&(tBase===null||tRight<tBase)){
+    var exit={x:geom.entry.x+dInt.x*tRight,y:geom.entry.y+dInt.y*tRight};
+    var dOut=refractVec(dInt,{x:-geom.n2.x,y:-geom.n2.y},n);
+    if(!dOut){ /* 全反射 */
+      var dRef=reflectVec(dInt,geom.n2);
+      var tB=segIntersect(exit,dRef,geom.bl,geom.br);
+      var end=tB!==null?{x:exit.x+dRef.x*tB,y:exit.y+dRef.y*tB}
+                        :{x:exit.x+dRef.x*300,y:exit.y+dRef.y*300};
+      return {entry:geom.entry,exit:exit,dirOut:null,tir:true,internalEnd:end};
+    }
+    return {entry:geom.entry,exit:exit,dirOut:dOut,tir:false};
+  }
+  if(tBase!==null){
+    return {entry:geom.entry,exit:null,dirOut:null,tir:false,hitBase:true,
+            internalEnd:{x:geom.entry.x+dInt.x*tBase,y:geom.entry.y+dInt.y*tBase}};
+  }
+  return null;
+}
+function prismGeometry(){
+  var A=state.apexDeg*DEG;
+  var apex={x:320,y:64},height=270;
+  var half=height*Math.tan(A/2);
+  var bl={x:apex.x-half,y:apex.y+height},br={x:apex.x+half,y:apex.y+height};
+  /* 左面外法線 */
+  var e1={x:bl.x-apex.x,y:bl.y-apex.y},len1=Math.hypot(e1.x,e1.y);
+  var n1={x:-e1.y/len1,y:e1.x/len1};
+  if(n1.x>0){n1.x=-n1.x;n1.y=-n1.y;} /* 指向左外側 */
+  var e2={x:br.x-apex.x,y:br.y-apex.y},len2=Math.hypot(e2.x,e2.y);
+  var n2={x:e2.y/len2,y:-e2.x/len2};
+  if(n2.x<0){n2.x=-n2.x;n2.y=-n2.y;} /* 指向右外側 */
+  var entry={x:apex.x+e1.x*0.42,y:apex.y+e1.y*0.42};
+  /* 入射方向:與 -n1 夾角 = i1,且朝右行進 */
+  var i1=state.incidenceDeg*DEG;
+  function rot(v,ang){var c=Math.cos(ang),s=Math.sin(ang);
+    return {x:v.x*c-v.y*s,y:v.x*s+v.y*c};}
+  var candA=rot({x:-n1.x,y:-n1.y},i1),candB=rot({x:-n1.x,y:-n1.y},-i1);
+  var dIn=candA.x>candB.x?candA:candB;
+  return {apex:apex,bl:bl,br:br,n1:n1,n2:n2,entry:entry,dIn:dIn};
+}
+function drawPrism(){
+  var ctx=ctxOf("prismCanvas");if(!ctx)return;
+  var W=760,H=440;ctx.clearRect(0,0,W,H);
+  var geom=prismGeometry();
+  var screenX=700;
+  /* 屏幕 */
+  ctx.fillStyle="#1c1f3d";ctx.fillRect(screenX,30,14,H-60);
+  ctx.strokeStyle="#4a4f85";ctx.strokeRect(screenX,30,14,H-60);
+  ctx.fillStyle="#a6aad0";ctx.font="12px system-ui";ctx.textAlign="center";
+  ctx.fillText("屏",screenX+7,22);ctx.fillText("幕",screenX+7,H-8);
+  /* 稜鏡 */
+  ctx.beginPath();ctx.moveTo(geom.apex.x,geom.apex.y);
+  ctx.lineTo(geom.bl.x,geom.bl.y);ctx.lineTo(geom.br.x,geom.br.y);ctx.closePath();
+  ctx.fillStyle="rgba(139,127,240,0.14)";ctx.fill();
+  ctx.strokeStyle="#b9b2f5";ctx.lineWidth=2;ctx.stroke();
+  ctx.fillStyle="#eceefc";ctx.font="13px system-ui";ctx.textAlign="center";
+  ctx.fillText("A="+state.apexDeg.toFixed(0)+"°",geom.apex.x,geom.apex.y-10);
+  ctx.fillText(glassById(state.glass).name.split("(")[0],geom.apex.x,geom.bl.y+22);
+  /* 入射光束 */
+  var src=sourceById(state.source);
+  var start={x:geom.entry.x-geom.dIn.x*300,y:geom.entry.y-geom.dIn.y*300};
+  var beamColor=state.source==="sodium"?"#ffd23f":(state.source==="neon"?"#ff7b3f":"#f5f3e8");
+  ctx.strokeStyle=beamColor;ctx.lineWidth=3;ctx.globalAlpha=0.95;
+  ctx.beginPath();ctx.moveTo(Math.max(start.x,8),start.y);ctx.lineTo(geom.entry.x,geom.entry.y);ctx.stroke();
+  ctx.globalAlpha=1;
+  ctx.fillStyle="#a6aad0";ctx.textAlign="left";ctx.font="12px system-ui";
+  ctx.fillText(src.name.split("(")[0],14,26);
+  ctx.fillText("i₁="+state.incidenceDeg.toFixed(1)+"°",geom.entry.x-64,geom.entry.y-14);
+  /* 法線(虛線) */
+  ctx.strokeStyle="rgba(166,170,208,0.6)";ctx.setLineDash([4,4]);ctx.lineWidth=1;
+  ctx.beginPath();
+  ctx.moveTo(geom.entry.x-geom.n1.x*56,geom.entry.y-geom.n1.y*56);
+  ctx.lineTo(geom.entry.x+geom.n1.x*56,geom.entry.y+geom.n1.y*56);ctx.stroke();
+  ctx.setLineDash([]);
+  /* 逐波長追蹤 */
+  var samples=[];
+  if(src.kind==="lines"){
+    src.lines.forEach(function(L){
+      samples.push({nm:L[0],w:L[1]*transmission(state.filter,L[0])});
+    });
+  }else{
+    for(var nm=390;nm<=770;nm+=10){
+      samples.push({nm:nm,w:clamp(spectrumIntensity(state.source,state.filter,nm),0,1)});
+    }
+  }
+  var screenHits=[];
+  samples.forEach(function(s){
+    if(s.w<0.02)return;
+    var tr=traceRay(s.nm,geom);
+    if(!tr)return;
+    ctx.strokeStyle=rgbCss(s.nm,src.kind==="lines"?0.95:0.55);
+    ctx.lineWidth=src.kind==="lines"?2.5:2;
+    ctx.beginPath();ctx.moveTo(tr.entry.x,tr.entry.y);
+    if(tr.exit)ctx.lineTo(tr.exit.x,tr.exit.y);
+    else if(tr.internalEnd)ctx.lineTo(tr.internalEnd.x,tr.internalEnd.y);
+    ctx.stroke();
+    if(tr.tir&&tr.internalEnd){
+      ctx.beginPath();ctx.moveTo(tr.exit.x,tr.exit.y);ctx.lineTo(tr.internalEnd.x,tr.internalEnd.y);ctx.stroke();
+    }
+    if(tr.dirOut){
+      var endX=screenX,endY=null;
+      if(tr.dirOut.x>0.02){
+        var t=(screenX-tr.exit.x)/tr.dirOut.x;
+        endY=tr.exit.y+tr.dirOut.y*t;
+      }
+      if(endY!==null&&endY>20&&endY<H-20){
+        ctx.beginPath();ctx.moveTo(tr.exit.x,tr.exit.y);ctx.lineTo(endX,endY);ctx.stroke();
+        screenHits.push({nm:s.nm,y:endY,w:s.w});
+      }else{
+        ctx.beginPath();ctx.moveTo(tr.exit.x,tr.exit.y);
+        ctx.lineTo(tr.exit.x+tr.dirOut.x*340,tr.exit.y+tr.dirOut.y*340);ctx.stroke();
+      }
+    }
+  });
+  /* 屏幕光譜帶 */
+  screenHits.sort(function(a,b){return a.y-b.y;});
+  screenHits.forEach(function(h,i){
+    var yNext=i+1<screenHits.length?screenHits[i+1].y:h.y+6;
+    var hh=clamp(Math.abs(yNext-h.y),2,26);
+    ctx.fillStyle=rgbCss(h.nm,clamp(0.25+h.w,0,1));
+    ctx.fillRect(screenX+2,h.y-hh/2,10,hh);
+  });
+  if(screenHits.length){
+    ctx.fillStyle="#a6aad0";ctx.font="11px system-ui";ctx.textAlign="right";
+    ctx.fillText(screenHits[0].nm.toFixed(0)+" nm",screenX-6,screenHits[0].y+4);
+    var last=screenHits[screenHits.length-1];
+    ctx.fillText(last.nm.toFixed(0)+" nm",screenX-6,last.y+4);
+  }
+  /* 探測波長標記 */
+  var probe=traceRay(state.probeNm,geom);
+  if(probe&&probe.tir){
+    ctx.fillStyle="#ffb454";ctx.font="bold 14px system-ui";ctx.textAlign="left";
+    ctx.fillText("⚠️ 探測波長全反射",geom.br.x+16,geom.apex.y+40);
+  }
+}
+function drawSpectrum(){
+  var ctx=ctxOf("specCanvas");if(!ctx)return;
+  var W=760,H=300;ctx.clearRect(0,0,W,H);
+  var x0=56,x1=730,y0=26,y1=248;
+  function X(nm){return x0+(x1-x0)*(nm-380)/400;}
+  /* 峰值正規化 */
+  var peak=0.0001,l,v;
+  for(l=380;l<=780;l+=1){v=spectrumIntensity(state.source,state.filter,l);if(v>peak)peak=v;}
+  function Y(val){return y1-(y1-y0)*clamp(val/peak,0,1);}
+  /* 彩虹底帶 */
+  for(l=380;l<780;l+=2){ctx.fillStyle=rgbCss(l,0.20);ctx.fillRect(X(l),y0,X(l+2)-X(l)+1,y1-y0);}
+  /* 曲線與填色 */
+  ctx.beginPath();ctx.moveTo(X(380),y1);
+  for(l=380;l<=780;l+=1)ctx.lineTo(X(l),Y(spectrumIntensity(state.source,state.filter,l)));
+  ctx.lineTo(X(780),y1);ctx.closePath();
+  ctx.fillStyle="rgba(236,238,252,0.16)";ctx.fill();
+  ctx.beginPath();
+  for(l=380;l<=780;l+=1){
+    var y=Y(spectrumIntensity(state.source,state.filter,l));
+    if(l===380)ctx.moveTo(X(l),y);else ctx.lineTo(X(l),y);
+  }
+  ctx.strokeStyle="#eceefc";ctx.lineWidth=2;ctx.stroke();
+  /* 軸 */
+  ctx.strokeStyle="#4a4f85";ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x0,y1);ctx.lineTo(x1,y1);ctx.stroke();
+  ctx.fillStyle="#a6aad0";ctx.font="12px system-ui";ctx.textAlign="center";
+  for(l=400;l<=780;l+=50){ctx.fillText(String(l),X(l),y1+18);
+    ctx.fillRect(X(l),y1,1,5);}
+  ctx.fillText("波長 λ (nm)",(x0+x1)/2,y1+38);
+  ctx.textAlign="right";ctx.fillText("相對強度",x0-6,y0+4);
+  /* 譜線標註 */
+  var src=sourceById(state.source);
+  ctx.font="11px system-ui";ctx.textAlign="center";
+  if(src.kind==="lines"){
+    src.lines.forEach(function(L){
+      if(L[1]<0.4)return;
+      ctx.fillStyle="#eceefc";
+      ctx.fillText(L[0].toFixed(0),X(L[0]),Y(spectrumIntensity(state.source,state.filter,L[0]))-6);
+    });
+  }
+  if(state.filter==="fraunhofer"){
+    ctx.fillStyle="#ffb454";
+    FRAUNHOFER.forEach(function(L){ctx.fillText(L[3],X(L[0]),y0+14);});
+  }
+  /* 探測線 */
+  ctx.strokeStyle="#ffb454";ctx.setLineDash([5,4]);ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.moveTo(X(state.probeNm),y0);ctx.lineTo(X(state.probeNm),y1);ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle="#ffb454";ctx.fillText(state.probeNm.toFixed(0)+" nm",X(state.probeNm),y0-6);
+}
+function render(){
+  syncFromControls();
+  updateReadouts();
+  drawPrism();drawSpectrum();
+}
+
+/* ===== 互動 ===== */
+["glassSel","sourceSel","filterSel","apexRange","incRange","probeRange",
+ "cauchyARange","cauchyBRange"].forEach(function(id){
+  $(id).addEventListener("input",render);
+  $(id).addEventListener("change",render);
+});
+$("btnMinDev").addEventListener("click",function(){
+  syncFromControls();
+  var n=refractiveIndex(state.glass,587.6);
+  var i1=incidenceForMinDev(n,state.apexDeg);
+  if(i1!==null)$("incRange").value=clamp(i1,25,85);
+  render();
+});
+$("btnWhite").addEventListener("click",function(){
+  $("sourceSel").value="white";$("filterSel").value="none";render();});
+$("btnSodium").addEventListener("click",function(){
+  $("sourceSel").value="sodium";$("filterSel").value="none";$("probeRange").value=589;render();});
+$("btnFraunhofer").addEventListener("click",function(){
+  $("sourceSel").value="white";$("filterSel").value="fraunhofer";render();});
+
+render();
+
+window.__app={
+  GLASSES:GLASSES,SOURCES:SOURCES,FILTERS:FILTERS,FRAUNHOFER:FRAUNHOFER,
+  refractiveIndex:refractiveIndex,prismDeviation:prismDeviation,
+  minDeviation:minDeviation,incidenceForMinDev:incidenceForMinDev,
+  angularDispersion:angularDispersion,abbeNumber:abbeNumber,
+  refractVec:refractVec,reflectVec:reflectVec,
+  sourceIntensity:sourceIntensity,transmission:transmission,
+  spectrumIntensity:spectrumIntensity,wavelengthToRGB:wavelengthToRGB,
+  traceRay:traceRay,prismGeometry:prismGeometry,
+  state:state,render:render
+};
+</script>
+</body>
+</html>
